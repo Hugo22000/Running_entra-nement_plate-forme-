@@ -1,0 +1,143 @@
+// Running Planner - schema Prisma
+// V1 : pas d'API Garmin officielle, export/import de fichiers .FIT/.GPX/.TCX
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RaceDistance {
+  TEN_K
+  HALF_MARATHON
+  MARATHON
+  CUSTOM
+}
+
+enum PlanPhase {
+  BASE
+  BUILD
+  TAPER
+}
+
+enum SessionType {
+  EASY_RUN
+  LONG_RUN
+  SHORT_INTERVALS
+  LONG_INTERVALS
+  TEMPO
+  REST
+}
+
+enum SessionStatus {
+  PLANNED
+  COMPLETED
+  SKIPPED
+}
+
+enum ResultSource {
+  GPX_IMPORT
+  TCX_IMPORT
+  MANUAL
+  GARMIN_API
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  email                 String   @unique
+  name                  String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Utilisés pour calculer les allures cibles des séances
+  thresholdPaceSecPerKm Int?
+  maxHeartRate          Int?
+
+  trainingPlans    TrainingPlan[]
+  garminConnection GarminConnection?
+  sessionResults   SessionResult[]
+}
+
+// Prévu pour la V2 (API officielle Garmin, OAuth PKCE). Non utilisé en V1.
+model GarminConnection {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  scope        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model TrainingPlan {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  raceDistance    RaceDistance
+  customDistanceM Int?
+  raceDate        DateTime
+  sessionsPerWeek Int
+  totalWeeks      Int
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  weeks TrainingWeek[]
+
+  @@index([userId])
+}
+
+model TrainingWeek {
+  id             String       @id @default(cuid())
+  trainingPlanId String
+  trainingPlan   TrainingPlan @relation(fields: [trainingPlanId], references: [id], onDelete: Cascade)
+  weekNumber     Int
+  phase          PlanPhase
+  isDeload       Boolean      @default(false)
+  targetVolumeKm Float
+
+  sessions Session[]
+
+  @@unique([trainingPlanId, weekNumber])
+}
+
+model Session {
+  id             String        @id @default(cuid())
+  trainingWeekId String
+  trainingWeek   TrainingWeek  @relation(fields: [trainingWeekId], references: [id], onDelete: Cascade)
+  dayOfWeek      Int
+  type           SessionType
+  status         SessionStatus @default(PLANNED)
+  distanceKm     Float?
+  durationSec    Int?
+  // Détail des étapes de la séance (échauffement, blocs, récup...), structure libre en JSON
+  steps          Json
+  createdAt      DateTime      @default(now())
+
+  results SessionResult[]
+
+  @@index([trainingWeekId])
+}
+
+model SessionResult {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId    String?
+  session      Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  source       ResultSource
+  startedAt    DateTime
+  distanceKm   Float?
+  durationSec  Int?
+  avgHeartRate Int?
+  rawData      Json?
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
+}
