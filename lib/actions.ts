@@ -3,8 +3,8 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { generateTrainingPlan } from "@/lib/plan-generator.mjs";
-import type { PlanPhase, SessionType } from "@/app/generated/prisma/enums";
-import type { Prisma } from "@/app/generated/prisma/client";
+import type { PlanPhase, SessionType } from "@/lib/generated/prisma/enums";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 interface GeneratedSession {
   type: string;
